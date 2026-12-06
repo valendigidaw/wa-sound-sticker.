@@ -42,6 +42,8 @@ export {
   sendSoundSticker,
 } from './sender.js';
 
+export { attachSoundStickerReceiver } from './receiver.js';
+
 export {
   checkHermesBridgeHealth,
   resolveHermesBridgeConfig,

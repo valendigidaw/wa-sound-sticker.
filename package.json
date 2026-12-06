@@ -11,11 +11,12 @@
     "./wire": "./src/wire.js",
     "./sender": "./src/sender.js",
     "./hermes-bridge": "./src/hermes-bridge.js",
-    "./mcp": "./src/mcp.js"
+    "./mcp": "./src/mcp.js",
+    "./receiver": "./src/receiver.js"
   },
   "bin": {
-    "wa-sound-sticker": "./src/cli.js",
-    "wa-sound-sticker-mcp": "./src/mcp.js"
+    "wa-sound-sticker": "src/cli.js",
+    "wa-sound-sticker-mcp": "src/mcp.js"
   },
   "scripts": {
     "test": "node --test test/*.test.js"
@@ -37,6 +38,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
+    "@img/sharp-wasm32": "^0.35.6",
     "sharp": "^0.35.5"
   },
   "peerDependencies": {
@@ -49,5 +51,13 @@
   },
   "devDependencies": {
     "@whiskeysockets/baileys": "7.0.0-rc13"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alkhrzmy/wa-sound-sticker.git"
+  },
+  "homepage": "https://github.com/alkhrzmy/wa-sound-sticker",
+  "bugs": {
+    "url": "https://github.com/alkhrzmy/wa-sound-sticker/issues"
   }
 }

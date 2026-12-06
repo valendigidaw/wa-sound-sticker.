@@ -6,3 +6,10 @@ dist/
 .env
 out/
 tmp/
+*.before-*
+*.bak
+*.tgz
+sandbox-bot/
+test-output/
+test-image.png
+test-audio.mp3

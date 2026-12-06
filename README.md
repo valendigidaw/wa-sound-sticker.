@@ -51,17 +51,56 @@ Stock `@whiskeysockets/baileys` (`7.0.0-rc13` / `rc14`) stops at field `114` and
 ## Requirements
 
 - **Node.js >= 20**
-- **`ffmpeg` & `ffprobe`** available on `PATH`
+- **FFmpeg and FFprobe** available on `PATH`.
+- **Sharp** is installed automatically as an npm dependency.
 
----
+### Install FFmpeg
+
+Termux (Android):
+
+```bash
+pkg update
+pkg install ffmpeg
+```
+
+Ubuntu / Debian:
+
+```bash
+sudo apt update
+sudo apt install ffmpeg
+```
+
+Verify:
+
+```bash
+node --version
+ffmpeg -version
+ffprobe -version
+```
 
 ## Installation
 
+Install locally:
+
 ```bash
 npm install wa-sound-sticker
+npx wa-sound-sticker --help
 ```
 
-Or clone directly:
+Or install globally:
+
+```bash
+npm install -g wa-sound-sticker
+wa-sound-sticker --help
+```
+
+MCP server executable:
+
+```bash
+wa-sound-sticker-mcp
+```
+
+Install from source:
 
 ```bash
 git clone https://github.com/alkhrzmy/wa-sound-sticker.git
@@ -106,26 +145,40 @@ await sendSoundSticker(sock, '6281234567890@s.whatsapp.net', {
 
 ### Receive & Download Inbound Sound Stickers
 
-Call `installSoundStickerCodec(proto)` once before connecting your socket:
+Install the codec before creating or connecting your Baileys socket. Then attach the receiver to your connected socket:
 
 ```js
-import { proto, downloadMediaMessage } from '@whiskeysockets/baileys';
-import { installSoundStickerCodec, extractSoundStickerInfo, downloadSoundSticker } from 'wa-sound-sticker';
+import { proto } from "@whiskeysockets/baileys";
+import { installSoundStickerCodec, attachSoundStickerReceiver } from "wa-sound-sticker";
 
+// Install before makeWASocket(...) and before connecting.
 installSoundStickerCodec(proto);
 
-sock.ev.on('messages.upsert', async ({ messages }) => {
-  for (const msg of messages) {
-    const info = extractSoundStickerInfo(msg);
-    if (info?.hasAudio) {
-      const { stickerBuffer, audioBuffer, emojis, audioSeconds } = await downloadSoundSticker(msg, {
-        downloadOptions: {},
-      });
-      console.log('Received sound sticker:', { emojis, audioSeconds, webp: stickerBuffer.length, ogg: audioBuffer?.length });
-    }
-  }
+// Create your socket using your existing Baileys setup.
+const sock = makeWASocket(...);
+
+const detachReceiver = await attachSoundStickerReceiver(sock, {
+  onSoundSticker: async ({ stickerBuffer, audioBuffer, emojis, audioSeconds, chatJid }) => {
+    console.log("Received sound sticker:", {
+      chatJid,
+      emojis,
+      audioSeconds,
+      webp: stickerBuffer.length,
+      ogg: audioBuffer?.length,
+    });
+  },
+  onError: (error, message) => {
+    console.error("Sound sticker receive failed:", error);
+  },
 });
+
+// Call when shutting down or detaching the receiver.
+detachReceiver();
 ```
+
+The receiver listens for `messages.upsert` events of type `notify` by default. It ignores your own messages, status broadcasts, and ordinary messages. Matching sound stickers are downloaded and passed to `onSoundSticker` with their buffers and message metadata.
+
+The receiver also installs the codec automatically. Installing it before socket creation is recommended so inbound messages are decoded correctly from the beginning.
 
 ---
 
@@ -155,7 +208,7 @@ npx wa-sound-sticker bridge-send \
 
 ## AI Agent Integration (MCP & Hermes Agent)
 
-`wa-sound-sticker` ships a zero-dependency JSON-RPC 2.0 **MCP stdio server** (`wa-sound-sticker-mcp`) exposing three tools:
+`wa-sound-sticker` ships a built-in JSON-RPC 2.0 **MCP stdio server** without requiring an additional MCP SDK (`wa-sound-sticker-mcp`) exposing three tools:
 - `create_sound_sticker`
 - `send_sound_sticker_via_bridge`
 - `inspect_webp_sticker`
@@ -166,8 +219,8 @@ npx wa-sound-sticker bridge-send \
 {
   "mcpServers": {
     "wa-sound-sticker": {
-      "command": "node",
-      "args": ["/absolute/path/to/wa-sound-sticker/src/mcp.js"],
+      "command": "wa-sound-sticker-mcp",
+      "args": [],
       "env": {
         "WA_STICKER_PACK_NAME": "My Stickers",
         "WA_STICKER_PUBLISHER": "@handle"

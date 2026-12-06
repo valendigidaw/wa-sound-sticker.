@@ -100,3 +100,60 @@ test('stock Baileys proto stays untouched on disk and zero-touch codec encodes/d
   assert.equal(unwrappedDsm.stickerMessage.audioMessage.seconds, 3);
   assert.equal(unwrappedDsm.stickerMessage.emojis, '🔊');
 });
+
+test('scanWireFields skips a valid 10-byte varint and reads the next field', () => {
+  const raw = Buffer.from([
+    0x08,
+    0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0x01,
+    0x10, 0x2a,
+  ]);
+
+  const fields = scanWireFields(raw);
+
+  assert.equal(fields.length, 2);
+  assert.equal(fields[0].fieldNum, 1);
+  assert.equal(fields[0].wireType, 0);
+  assert.equal(fields[1].fieldNum, 2);
+  assert.equal(fields[1].varintVal, 42);
+});
+
+test('decodes independently assembled raw sound-sticker protobuf fixture', () => {
+  installSoundStickerCodec(proto);
+
+  const audio = Buffer.from(
+    '1216617564696f2f6f67673b20636f646563733d6f7075732803',
+    'hex',
+  );
+
+  const sticker = Buffer.from([
+    0x0a, 0x03, 0x01, 0x02, 0x03,
+    0xc0, 0x01, 0x00,
+    0xca, 0x01, 0x04, 0xf0, 0x9f, 0x94, 0x8a,
+    0xd2, 0x01, audio.length, ...audio,
+  ]);
+
+  const inner = Buffer.concat([
+    Buffer.from([0xd2, 0x01, sticker.length]),
+    sticker,
+  ]);
+
+  const wrapper = Buffer.concat([
+    Buffer.from([0x0a, inner.length]),
+    inner,
+  ]);
+
+  const raw = Buffer.concat([
+    Buffer.from([0xb2, 0x08, wrapper.length]),
+    wrapper,
+  ]);
+
+  const info = extractSoundStickerInfo(proto.Message.decode(raw));
+
+  assert.ok(info);
+  assert.equal(info.emojis, '🔊');
+  assert.equal(info.premium, 0);
+  assert.equal(info.audioSeconds, 3);
+  assert.equal(info.audioMimetype, 'audio/ogg; codecs=opus');
+  assert.equal(info.hasAudio, false);
+});

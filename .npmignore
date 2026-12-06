@@ -1,0 +1,14 @@
+test/
+src/*.before-*
+*.before-*
+*.bak
+*.tmp
+
+README.md.before-*
+wa-sound-sticker-*.tgz
+
+# Local sandbox and test assets
+sandbox-bot/
+test-image.png
+test-audio.mp3
+test-output/

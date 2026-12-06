@@ -20,21 +20,45 @@ export function encodeVarint(value) {
 
 export function decodeVarint(buf, offset) {
   let value = 0;
-  let shift = 0;
-  let bytes = 0;
-  while (offset + bytes < buf.length) {
-    const b = buf[offset + bytes];
-    value |= (b & 0x7f) << shift;
-    bytes += 1;
-    if ((b & 0x80) === 0) {
-      return { value: value >>> 0, bytes, ok: true };
-    }
-    shift += 7;
-    if (shift > 35) {
+
+  for (let i = 0; i < 5; i++) {
+    const pos = offset + i;
+
+    if (pos >= buf.length) {
       return { value: 0, bytes: 0, ok: false };
     }
+
+    const b = buf[pos];
+
+    // Byte kelima hanya boleh memakai 4 bit terbawah.
+    if (i === 4 && (b & 0xf0) !== 0) {
+      return { value: 0, bytes: 0, ok: false };
+    }
+
+    value += (b & 0x7f) * (2 ** (7 * i));
+
+    if ((b & 0x80) === 0) {
+      return { value, bytes: i + 1, ok: true };
+    }
   }
+
   return { value: 0, bytes: 0, ok: false };
+}
+
+function skipVarint(buf, offset) {
+  for (let i = 0; i < 10; i++) {
+    const pos = offset + i;
+
+    if (pos >= buf.length) {
+      return { bytes: 0, ok: false };
+    }
+
+    if ((buf[pos] & 0x80) === 0) {
+      return { bytes: i + 1, ok: true };
+    }
+  }
+
+  return { bytes: 0, ok: false };
 }
 
 export function scanWireFields(buf) {
@@ -48,12 +72,20 @@ export function scanWireFields(buf) {
     i += tag.bytes;
     const fieldNum = tag.value >>> 3;
     const wireType = tag.value & 0x07;
-    if (wireType === 0) {
-      const v = decodeVarint(data, i);
-      if (!v.ok) break;
-      i += v.bytes;
-      fields.push({ fieldNum, wireType, start, end: i, varintVal: v.value, val: data.subarray(start + tag.bytes, i) });
-    } else if (wireType === 1) {
+      if (wireType === 0) {
+        const v = skipVarint(data, i);
+        if (!v.ok) break;
+        const smallValue = decodeVarint(data, i);
+        i += v.bytes;
+        fields.push({
+          fieldNum,
+          wireType,
+          start,
+          end: i,
+          varintVal: smallValue.ok && smallValue.bytes === v.bytes ? smallValue.value : undefined,
+          val: data.subarray(start + tag.bytes, i)
+        });
+      } else if (wireType === 1) {
       if (i + 8 > data.length) break;
       const val = data.subarray(i, i + 8);
       i += 8;
@@ -98,6 +130,22 @@ export function registerPendingSoundSticker(stickerMessage, attachment) {
   if (!attachment?.audioBytes || !attachment.audioBytes.length) {
     throw new Error('attachment.audioBytes is required');
   }
+
+  const previousEntry =
+  pendingWeak.get(stickerMessage) ||
+  stickerMessage[ATTACHMENT_SYMBOL];
+
+  if (
+    previousEntry?.encHash &&
+    pendingByEncHash.get(previousEntry.encHash) === previousEntry
+  ) {
+    pendingByEncHash.delete(previousEntry.encHash);
+  }
+
+  const encHash = stickerMessage.fileEncSha256
+    ? Buffer.from(stickerMessage.fileEncSha256).toString('hex')
+    : null;
+
   const entry = {
     audioBytes: Buffer.isBuffer(attachment.audioBytes)
       ? attachment.audioBytes
@@ -105,8 +153,11 @@ export function registerPendingSoundSticker(stickerMessage, attachment) {
     premium: attachment.premium ?? 0,
     emojis: attachment.emojis ? String(attachment.emojis) : '',
     createdAt: Date.now(),
+    encHash,
   };
+
   pendingWeak.set(stickerMessage, entry);
+
   try {
     Object.defineProperty(stickerMessage, ATTACHMENT_SYMBOL, {
       value: entry,
@@ -114,29 +165,76 @@ export function registerPendingSoundSticker(stickerMessage, attachment) {
       configurable: true,
     });
   } catch {}
-  if (stickerMessage.fileEncSha256) {
+
+  if (encHash) {
+    pendingByEncHash.delete(encHash);
+    pendingByEncHash.set(encHash, entry);
     prunePendingCache();
-    const hex = Buffer.from(stickerMessage.fileEncSha256).toString('hex');
-    pendingByEncHash.set(hex, entry);
   }
+
   return entry;
 }
 
+export function unregisterPendingSoundSticker(stickerMessage, entry) {
+  if (!stickerMessage || !entry) return false;
+
+  let removed = false;
+
+  if (pendingWeak.get(stickerMessage) === entry) {
+    pendingWeak.delete(stickerMessage);
+    removed = true;
+  }
+
+  try {
+    if (stickerMessage[ATTACHMENT_SYMBOL] === entry) {
+      delete stickerMessage[ATTACHMENT_SYMBOL];
+      removed = true;
+    }
+  } catch {}
+
+  if (
+    entry.encHash &&
+    pendingByEncHash.get(entry.encHash) === entry
+  ) {
+    pendingByEncHash.delete(entry.encHash);
+    removed = true;
+  }
+
+  return removed;
+}
+
 function lookupPendingAttachment(stickerMessage) {
-  if (!stickerMessage || typeof stickerMessage !== 'object') return null;
-  if (stickerMessage[ATTACHMENT_SYMBOL]) return stickerMessage[ATTACHMENT_SYMBOL];
-  if (pendingWeak.has(stickerMessage)) return pendingWeak.get(stickerMessage);
+  if (!stickerMessage || typeof stickerMessage !== 'object') {
+    return null;
+  }
+
+  const previousEntry =
+    stickerMessage[ATTACHMENT_SYMBOL] ||
+    pendingWeak.get(stickerMessage);
+
+  if (previousEntry) {
+    if (Date.now() - previousEntry.createdAt <= PENDING_TTL_MS) {
+      return previousEntry;
+    }
+
+    unregisterPendingSoundSticker(stickerMessage, previousEntry);
+  }
+
   if (stickerMessage.fileEncSha256) {
     const hex = Buffer.from(stickerMessage.fileEncSha256).toString('hex');
     const entry = pendingByEncHash.get(hex);
+
     if (entry) {
-      if (Date.now() - entry.createdAt <= PENDING_TTL_MS) return entry;
+      if (Date.now() - entry.createdAt <= PENDING_TTL_MS) {
+        return entry;
+      }
+
       pendingByEncHash.delete(hex);
     }
   }
+
   return null;
 }
-
 function cloneMessageOmitting(m, omittedKeys) {
   const rest = Object.create(Object.getPrototypeOf(m) || Object.prototype);
   for (const key of Object.keys(m)) {
@@ -189,10 +287,10 @@ export function installSoundStickerCodec(proto) {
       w.uint32((25 << 3) | 2).string(String(emojis));
     }
     if (audioBytes && audioBytes.length > 0) {
-      w.uint32((26 << 3) | 2).bytes(audioBytes);
-    }
-    w.ldelim();
-  }
+  w.uint32((26 << 3) | 2).bytes(audioBytes);
+}
+w.ldelim();
+}
 
   proto.Message.encode = function encodeWithSoundStickers(m, w) {
     if (m && typeof m === 'object') {
@@ -305,7 +403,7 @@ export function extractSoundStickerInfo(msgOrMessage) {
   return {
     stickerMessage: stk,
     audioMessage: audio,
-    hasAudio: Boolean(audio && (audio.url || audio.directPath)),
+    hasAudio: Boolean(audio && (audio.url || audio.thumbnailDirectPath)),
     isAnimated: Boolean(stk.isAnimated),
     emojis: stk.emojis || null,
     premium: stk.premium ?? null,

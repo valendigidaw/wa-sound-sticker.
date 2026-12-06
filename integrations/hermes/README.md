@@ -4,17 +4,21 @@ There are two ways to give Hermes Agent (or any MCP-capable agent like Claude Co
 
 ## Option 1: Zero-Touch MCP Server (No core Hermes edits)
 
-Add `wa-sound-sticker-mcp` to `~/.hermes/config.yaml`:
+Add `wa-sound-sticker-mcp` to `~/.hermes/config.yaml`.
+
+**Install globally with npm:**
 
 ```yaml
 mcp_servers:
   wa_sound_sticker:
-    command: node
-    args: ["/absolute/path/to/wa-sound-sticker/src/mcp.js"]
+    command: wa-sound-sticker-mcp
+    args: []
     env:
       WA_STICKER_PACK_NAME: "My Stickers"
       WA_STICKER_PUBLISHER: "@handle"
 ```
+
+Install globally first with `npm install -g wa-sound-sticker`.
 
 Copy `integrations/hermes/SKILL.md` to `~/.hermes/skills/messaging/whatsapp-sound-stickers/SKILL.md` so the agent knows when to invoke `create_sound_sticker` and `send_sound_sticker_via_bridge`.
 

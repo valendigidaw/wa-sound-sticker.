@@ -3,6 +3,7 @@ import {
   extractSoundStickerInfo,
   installSoundStickerCodec,
   registerPendingSoundSticker,
+  unregisterPendingSoundSticker,
   unwrapSoundStickerMessage,
 } from './wire.js';
 
@@ -97,22 +98,39 @@ export async function sendSoundSticker(sock, jid, options = {}) {
     mediaUploadTimeoutMs: options.mediaUploadTimeoutMs,
   });
 
-  if (fullMsg.message?.stickerMessage) {
-    fullMsg.message.stickerMessage.stickerSentTs = Date.now();
-    if (audioBytes) {
-      registerPendingSoundSticker(fullMsg.message.stickerMessage, {
+  let pendingAttachment = null;
+
+if (fullMsg.message?.stickerMessage) {
+  fullMsg.message.stickerMessage.stickerSentTs = Date.now();
+
+  if (audioBytes) {
+    pendingAttachment = registerPendingSoundSticker(
+      fullMsg.message.stickerMessage,
+      {
         audioBytes,
         premium: options.premium ?? 0,
         emojis: media.emojis.join(''),
-      });
-    }
+      },
+    );
   }
+}
 
+try {
   await sock.relayMessage(jid, fullMsg.message, {
     messageId: fullMsg.key.id,
     useCachedGroupMetadata: options.useCachedGroupMetadata,
     statusJidList: options.statusJidList,
   });
+} catch (error) {
+  if (pendingAttachment) {
+    unregisterPendingSoundSticker(
+      fullMsg.message.stickerMessage,
+      pendingAttachment,
+    );
+  }
+
+  throw error;
+}
 
   return {
     messageId: fullMsg.key.id,
