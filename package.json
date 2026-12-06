@@ -53,11 +53,11 @@
     "@whiskeysockets/baileys": "7.0.0-rc13"
   },
   "repository": {
-    "type": "git",
-    "url": "git+https://github.com/alkhrzmy/wa-sound-sticker.git"
+  "type": "git",
+  "url": "git+https://github.com/valendigidaw/wa-sound-sticker..git"
   },
-  "homepage": "https://github.com/alkhrzmy/wa-sound-sticker",
+  "homepage": "https://github.com/valendigidaw/wa-sound-sticker.",
   "bugs": {
-    "url": "https://github.com/alkhrzmy/wa-sound-sticker/issues"
+  "url": "https://github.com/valendigidaw/wa-sound-sticker./issues"
   }
 }
