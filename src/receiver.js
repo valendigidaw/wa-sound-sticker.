@@ -47,6 +47,8 @@ export async function attachSoundStickerReceiver(sock, options = {}) {
           participant: msg.key.participant || null,
         });
       } catch (error) {
+        if (!attached) return;
+
         if (typeof options.onError === 'function') {
           await options.onError(error, msg);
         } else {

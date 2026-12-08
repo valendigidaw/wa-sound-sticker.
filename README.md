@@ -103,8 +103,8 @@ wa-sound-sticker-mcp
 Install from source:
 
 ```bash
-git clone https://github.com/alkhrzmy/wa-sound-sticker.git
-cd wa-sound-sticker
+git clone https://github.com/valendigidaw/wa-sound-sticker..git
+cd wa-sound-sticker.
 npm install
 npm test
 ```
